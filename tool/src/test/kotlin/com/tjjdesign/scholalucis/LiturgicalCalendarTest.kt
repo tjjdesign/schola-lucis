@@ -210,4 +210,14 @@ class LiturgicalCalendarTest {
             for (key in keys + "Nov2") assertEquals(set.kyrialeLabel, label(key))
         }
     }
+
+    @Test fun theCredoShowsWhatIsSung() {
+        val chosen = ChosenOrdinary()
+        fun credos() = listOf("NatOct", "Pent5", "Jan14", "Nov2").map { library.credoFor(library.mass(it), chosen) }
+        assertEquals(listOf("Credo I", "Credo I", null, null), credos())
+        for (credo in catalog.kyriale.first { it.key == "credo" }.parts) {
+            chosen.credo = credo.name
+            assertEquals(listOf(credo.name, credo.name, null, null), credos())
+        }
+    }
 }

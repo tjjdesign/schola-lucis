@@ -19,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -65,9 +67,9 @@ abstract class ListScreen(sealedActivity: SealedLightActivity, start: Int = 0) :
 }
 
 @Composable
-private fun Entry(title: String, detail: String, modifier: Modifier = Modifier, indent: Dp = 0.dp, introit: String = "") {
+private fun Entry(title: String, detail: String, modifier: Modifier = Modifier, indent: Dp = 0.dp, introit: String = "", underline: Boolean = false) {
     Column(modifier = modifier.padding(start = 16.dp + indent, end = 16.dp, top = 10.dp, bottom = 10.dp)) {
-        LightText(text = title, variant = LightTextVariant.Copy)
+        LightText(text = title, variant = LightTextVariant.Copy, underline = underline)
         if (detail.isNotEmpty() || introit.isNotEmpty()) {
             // LightText has no italics, so this is its Detail style by hand
             Text(
@@ -146,7 +148,15 @@ class MassListScreen(
     }
 }
 
-/** The Masses of the Kyriale, and the Credos if [mass] has one, with a mark by those it's sung with. Pressing one switches to it. */
+/** One of a list to pick from, with its [title] underlined if it's the [current] one. */
+@Composable
+private fun Option(title: String, detail: String, current: Boolean, onClick: () -> Unit) = Entry(
+    title, detail,
+    Modifier.fillMaxWidth().semantics { selected = current }.lightClickable(role = Role.RadioButton, onClick = onClick),
+    underline = current,
+)
+
+/** The Masses of the Kyriale, underlining the one [mass] is sung with. Pressing another switches to it. */
 class KyrialeListScreen(
     sealedActivity: SealedLightActivity,
     private val schola: Schola,
@@ -156,35 +166,33 @@ class KyrialeListScreen(
 
     override val title get() = schola.library.kyrialeFor(mass, chosen)?.kyrialeLabel ?: "Kyriale"
 
-    override fun LazyListScope.rows() {
-        items(schola.options(), key = { it.key }) { set ->
-            Option(set.title, set.use, set == schola.library.kyrialeFor(mass, chosen)) {
-                chosen.mass = set.key
-                schola.shown.show(ChosenOrdinary.OF_THE_MASS)
-            }
-        }
-        val own = mass.parts.find { it.group == "credo" } ?: return
-        items(schola.library.catalog.kyriale.first { it.key == "credo" }.parts, key = { it.name }) { credo ->
-            Option(credo.name, "", credo.name == (chosen.credo ?: own.name)) {
-                chosen.credo = credo.name
-                schola.shown.show(listOf("credo"))
-            }
-        }
-    }
-
-    @Composable
-    private fun Option(title: String, detail: String, current: Boolean, onClick: () -> Unit) {
-        Row(
-            modifier = Modifier.fillMaxWidth().lightClickable(role = Role.RadioButton, onClick = onClick).padding(end = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Entry(title, detail, Modifier.weight(1f))
-            if (current) LightIcon(icon = LightIcons.SELECT_ON, contentDescription = "Current")
+    override fun LazyListScope.rows() = items(schola.options(), key = { it.key }) { set ->
+        Option(set.title, set.use, set == schola.library.kyrialeFor(mass, chosen)) {
+            chosen.mass = set.key
+            schola.shown.show(ChosenOrdinary.OF_THE_MASS)
         }
     }
 
     private companion object {
         fun Schola.options() = library.catalog.kyriale.filter { it.key.startsWith("mass") || it.key == ChosenOrdinary.REQUIEM }
+    }
+}
+
+/** The six Credos, picked in the same way. */
+class CredoListScreen(
+    sealedActivity: SealedLightActivity,
+    private val schola: Schola,
+    private val mass: ChantSet,
+    private val chosen: ChosenOrdinary,
+) : ListScreen(sealedActivity) {
+
+    override val title get() = schola.library.credoFor(mass, chosen) ?: "Credo"
+
+    override fun LazyListScope.rows() = items(schola.library.catalog.kyriale.first { it.key == "credo" }.parts, key = { it.name }) { credo ->
+        Option(credo.name, "", credo.name == schola.library.credoFor(mass, chosen)) {
+            chosen.credo = credo.name
+            schola.shown.show(listOf("credo"))
+        }
     }
 }
 
@@ -209,7 +217,12 @@ class MassScreen(
                     center = LightTopBarCenter.Text(title),
                 )
                 MassPage(schola, mass, date, chosen, themeColors == LightThemeColors.Dark, scroll) {
-                    item { KyrialeLink(schola, mass, chosen) { navigateTo({ KyrialeListScreen(it, schola, mass, chosen) }) } }
+                    item {
+                        Row {
+                            KyrialeLink(schola, mass, chosen) { navigateTo({ KyrialeListScreen(it, schola, mass, chosen) }) }
+                            CredoLink(schola, mass, chosen) { navigateTo({ CredoListScreen(it, schola, mass, chosen) }) }
+                        }
+                    }
                 }
             }
         }

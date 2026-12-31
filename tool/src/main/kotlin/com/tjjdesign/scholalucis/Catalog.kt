@@ -95,6 +95,10 @@ class ChantLibrary(private val readAsset: (String) -> ByteArray) {
         return catalog.kyriale.find { (it.key.startsWith("mass") || it.key == ChosenOrdinary.REQUIEM) && it.parts.first().chant == kyrie.chant }
     }
 
+    /** The name of the Credo [mass] is sung with, like "Credo I". Null if it has none. */
+    fun credoFor(mass: ChantSet, chosen: ChosenOrdinary): String? =
+        mass.parts.find { it.group == "credo" }?.let { chosen.inPlaceOf(it, catalog.kyriale).name }
+
     /** The PNGs of one chant, with where line [index] starts and its length. */
     fun line(chant: String, index: Int): Triple<ByteArray, Int, Int> {
         val bytes = files.getOrPut(chant) { readAsset("chant/$chant.bin") }

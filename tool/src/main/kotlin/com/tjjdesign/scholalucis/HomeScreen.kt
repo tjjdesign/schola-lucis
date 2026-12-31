@@ -97,6 +97,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
                         ) {
                             HeaderLink("Masses") { navigateTo({ MassListScreen(it, schola, page.today) }) }
                             KyrialeLink(schola, page.mass, page.chosen) { navigateTo({ KyrialeListScreen(it, schola, page.mass, page.chosen) }) }
+                            CredoLink(schola, page.mass, page.chosen) { navigateTo({ CredoListScreen(it, schola, page.mass, page.chosen) }) }
                             // shows what it changes to
                             Icon(
                                 imageVector = if (dark) ThemeIcons.Sun else ThemeIcons.Moon,
@@ -135,4 +136,10 @@ fun HeaderLink(text: String, onClick: () -> Unit) {
 fun KyrialeLink(schola: Schola, mass: ChantSet, chosen: ChosenOrdinary, onClick: () -> Unit) {
     val sung = remember(mass, chosen.mass) { schola.library.kyrialeFor(mass, chosen) } ?: return
     HeaderLink(sung.kyrialeLabel, onClick)
+}
+
+/** Opens the Credos, and says which is being sung. Only there if the Mass has one. */
+@Composable
+fun CredoLink(schola: Schola, mass: ChantSet, chosen: ChosenOrdinary, onClick: () -> Unit) {
+    HeaderLink(schola.library.credoFor(mass, chosen) ?: return, onClick)
 }
