@@ -42,6 +42,9 @@ android {
         targetSdk = rootProject.ext["targetSdk"] as Int
 
         manifestPlaceholders["sdkVersion"] = property("sdkVersion") as String
+
+        // the Light Phone III's only processor type; the other three add 15 MB
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     buildTypes {

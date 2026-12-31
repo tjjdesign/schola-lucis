@@ -246,6 +246,8 @@ function rasterLine(jgDir, line, scale, o) {
 
 // the formats compared for size; the first is the one written to disk
 const FORMATS = {
+  // 16 greys, lossless
+  'webp-gray4': (s) => s.webp({ lossless: true, effort: 6 }),
   'png-gray4': (s) => s.png({ palette: true, colours: 16, compressionLevel: 9, effort: 10 }),
   'png-gray8': (s) => s.png({ compressionLevel: 9, effort: 10 }),
   'webp-lossless': (s) => s.webp({ lossless: true, effort: 6 }),
@@ -254,8 +256,12 @@ const FORMATS = {
 async function encode(img, formats) {
   const out = {};
   for (const f of formats) {
-    const base = sharp(Buffer.from(img.rgba), { raw: { width: img.width, height: img.height, channels: 4 } })
+    let base = sharp(Buffer.from(img.rgba), { raw: { width: img.width, height: img.height, channels: 4 } })
       .removeAlpha().greyscale().toColourspace('b-w');
+    if (f === 'webp-gray4') {
+      const { data, info } = await base.raw().toBuffer({ resolveWithObject: true });
+      base = sharp(data.map((v) => Math.round(v / 17) * 17), { raw: info });
+    }
     out[f] = await FORMATS[f](base).toBuffer();
   }
   return out;

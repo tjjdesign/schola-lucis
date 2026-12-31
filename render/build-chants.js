@@ -3,7 +3,7 @@
 // saints and the votive Masses, with their readings, and the Kyriale. Writes, under tool/src/main/assets/chant/:
 //   catalog.json   the Masses, the Kyriale, and each chant's staff lines as [bytes, pixel height]
 //   readings.json  the text of the readings
-//   <chant>.bin    a chant's staff lines, as PNGs one after another
+//   <chant>.bin    a chant's staff lines, as WebP images one after another
 //
 //   node build-chants.js --jgabc ../../jgabc --exsurge ../../exsurge [--only Adv1,Mar19Quad] [--keep 1]
 // --keep draws only the chants that aren't there already, for a change to the Masses alone
@@ -332,14 +332,14 @@ async function work(jobs, jgabc, exsurge) {
       gabc = prep.exsurgeGabc(prep.runGabcReplaces(gabc, header.officePart), job.paschal ? 'Pasch' : '');
       const noDropCap = 'initialStyle' in header ? header.initialStyle === '0' : /-/.test(job.id || '');
       const score = R.layout(jg, ctxt, { header, gabc, noDropCap }, width);
-      const pngs = [], lines = [];
+      const images = [], lines = [];
       for (const l of R.lineSvgs(ctxt, score)) {
         const img = R.rasterLine(jgabc, l, ZOOM, SCREEN);
-        const png = (await R.encode(img, ['png-gray4']))['png-gray4'];
-        pngs.push(png); lines.push([png.length, img.height]);
+        const image = (await R.encode(img, ['webp-gray4']))['webp-gray4'];
+        images.push(image); lines.push([image.length, img.height]);
       }
       if (!lines.length) throw new Error('no staff lines');
-      fs.writeFileSync(path.join(OUT, job.key + '.bin'), Buffer.concat(pngs));
+      fs.writeFileSync(path.join(OUT, job.key + '.bin'), Buffer.concat(images));
       process.send({ key: job.key, lines, note });
     } catch (e) { process.send({ key: job.key, error: String(e && e.message || e) }); }
   }

@@ -11,7 +11,7 @@ data class Catalog(
     val index: List<IndexSection>,
     val masses: List<ChantSet>,
     val kyriale: List<ChantSet>,
-    /** Each chant's staff lines, as the size of its PNG in bytes and its height in pixels. */
+    /** Each chant's staff lines, as the size of its image in bytes and its height in pixels. */
     val chants: Map<String, List<List<Int>>>,
 ) {
     companion object {
@@ -99,7 +99,7 @@ class ChantLibrary(private val readAsset: (String) -> ByteArray) {
     fun credoFor(mass: ChantSet, chosen: ChosenOrdinary): String? =
         mass.parts.find { it.group == "credo" }?.let { chosen.inPlaceOf(it, catalog.kyriale).name }
 
-    /** The PNGs of one chant, with where line [index] starts and its length. */
+    /** The images of one chant, with where line [index] starts and its length. */
     fun line(chant: String, index: Int): Triple<ByteArray, Int, Int> {
         val bytes = files.getOrPut(chant) { readAsset("chant/$chant.bin") }
         val lines = catalog.chants.getValue(chant)
