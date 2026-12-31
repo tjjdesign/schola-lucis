@@ -1,0 +1,15 @@
+{
+  "name": "chant-render",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Renders jgabc's chant to one PNG per staff line for the Light Phone III chant tool",
+  "main": "render-mass.js",
+  "scripts": {
+    "advent1": "node render-mass.js --jgabc ../../jgabc --exsurge ../../exsurge --mass Adv1 --out ../out"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "opentype.js": "^1.3.4",
+    "sharp": "^0.35.6"
+  }
+}
