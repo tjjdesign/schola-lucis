@@ -205,4 +205,19 @@ class LiturgicalCalendarTest {
         val unnamed = catalog.masses.filter { it.introit.isBlank() }.map { it.key }
         assertEquals(setOf("Quad6f", "Quad6s"), unnamed.toSet())
     }
+
+    @Test fun theKyrialeButtonsNumber() {
+        val chosen = nothingChosen()
+        fun number(key: String) = library.kyrialeNumber(library.mass(key), chosen)
+        val keys = listOf("NatOct", "Jul25", "Pent5", "Adv1", "Pasc2", "Quad1m", "Nov2", "Quad6f")
+        assertEquals(listOf("II", "IV", "XI", "XVII", "I", "XVIII", "", ""), keys.map(::number))
+        chosen.toggleMass("massXII")
+        assertEquals(listOf("XII", "XII", "XII", "XII", "XII", "XII", "", ""), keys.map(::number))
+        chosen.toggleMass("massXII")
+        assertEquals("IV", number("Jul25"))
+        for (set in catalog.kyriale.filter { it.key.startsWith("mass") }) {
+            chosen.toggleMass(set.key)
+            assertEquals(set.key, "mass" + number("Pent5"))
+        }
+    }
 }

@@ -86,6 +86,12 @@ class ChantLibrary(private val readAsset: (String) -> ByteArray) {
         return mass.copy(parts = before.map { it.copy(group = "asperges") } + mass.parts.map { chosen.inPlaceOf(it, catalog.kyriale) })
     }
 
+    /** The number of the Kyriale Mass [mass] is sung with, like "IV", or "" if it has none: a Requiem, or Good Friday. */
+    fun kyrialeNumber(mass: ChantSet, chosen: ChosenOrdinary): String {
+        val kyrie = asSung(mass, null, chosen).parts.find { it.group == "kyrie" } ?: return ""
+        return catalog.kyriale.find { it.key.startsWith("mass") && it.parts.first().chant == kyrie.chant }?.key?.removePrefix("mass").orEmpty()
+    }
+
     /** The PNGs of one chant, with where line [index] starts and its length. */
     fun line(chant: String, index: Int): Triple<ByteArray, Int, Int> {
         val bytes = files.getOrPut(chant) { readAsset("chant/$chant.bin") }

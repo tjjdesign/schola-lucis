@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -83,6 +84,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
         val themeColors by LightThemeController.colors.collectAsState()
         val page by viewModel.page.collectAsState()
         val schola = viewModel.schola
+        val number = remember(page, schola.chosen.mass) { schola.library.kyrialeNumber(page.mass, schola.chosen) }
         val dark = themeColors == LightThemeColors.Dark
 
         LightTheme(colors = themeColors) {
@@ -95,7 +97,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             HeaderLink("Masses") { navigateTo({ MassListScreen(it, schola, page.today) }) }
-                            HeaderLink("Kyriale") { navigateTo({ KyrialeListScreen(it, schola) }) }
+                            HeaderLink("Kyriale $number".trim()) { navigateTo({ KyrialeListScreen(it, schola) }) }
                             // shows what it changes to
                             Icon(
                                 imageVector = if (dark) ThemeIcons.Sun else ThemeIcons.Moon,
