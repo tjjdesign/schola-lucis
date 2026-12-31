@@ -98,6 +98,8 @@ The APK is written to `tool/build/outputs/apk/release/`. The app is in [`tool`](
 
 ## Thanks
 
+Schola Lucis was created by Thomas James in 2026. It relies on the work of others, listed with their terms in [CREDITS.md](CREDITS.md):
+
 - [jgabc](https://github.com/bbloomf/jgabc) by Benjamin Bloomfield, for the chants, readings and Bible texts
 - [Exsurge](https://github.com/bbloomf/exsurge) by Fr. Matthew Spencer, OSJ, and Benjamin Bloomfield, which engraves the notation
 - [Divinum Officium](https://github.com/DivinumOfficium/divinum-officium), used to check the calendar and readings
