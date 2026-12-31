@@ -33,6 +33,9 @@ data class IndexEntry(val key: String, val detail: String, val title: String)
 /** One page of chants: a Mass's propers, or a Mass of the Kyriale. [use] is when the Kyriale's is sung, and [sunday] marks a Sunday's Mass. */
 @Serializable
 data class ChantSet(val key: String, val title: String, val parts: List<Part>, val use: String = "", val sunday: Boolean = false) {
+    /** "Kyriale IV" or "Kyriale Requiem", for a Mass of the Kyriale. */
+    val kyrialeLabel: String get() = "Kyriale " + if (key == ChosenOrdinary.REQUIEM) title else key.removePrefix("mass")
+
     /** The name a Mass goes by, from how its Introit begins. Good Friday and the Easter Vigil have none. */
     val introit: String get() = parts.find { it.name == "Introit" }?.incipit.orEmpty()
 }
@@ -40,7 +43,7 @@ data class ChantSet(val key: String, val title: String, val parts: List<Part>, v
 /**
  * A chant, or a [reading] named by its reference. One with neither name nor incipit carries on the part before it.
  * [group] is set on the readings and the ordinary: what kind of part it is, whatever its name. A [fixed] part of the
- * ordinary stays whichever Mass of the Kyriale is chosen.
+ * ordinary stays whichever Mass of the Kyriale is picked.
  */
 @Serializable
 data class Part(
@@ -86,10 +89,10 @@ class ChantLibrary(private val readAsset: (String) -> ByteArray) {
         return mass.copy(parts = before.map { it.copy(group = "asperges") } + mass.parts.map { chosen.inPlaceOf(it, catalog.kyriale) })
     }
 
-    /** The number of the Kyriale Mass [mass] is sung with, like "IV", or "" if it has none: a Requiem, or Good Friday. */
-    fun kyrialeNumber(mass: ChantSet, chosen: ChosenOrdinary): String {
-        val kyrie = asSung(mass, null, chosen).parts.find { it.group == "kyrie" } ?: return ""
-        return catalog.kyriale.find { it.key.startsWith("mass") && it.parts.first().chant == kyrie.chant }?.key?.removePrefix("mass").orEmpty()
+    /** The Kyriale Mass [mass] is sung with, as picked or by its day. Null on Good Friday, which has none. */
+    fun kyrialeFor(mass: ChantSet, chosen: ChosenOrdinary): ChantSet? {
+        val kyrie = asSung(mass, null, chosen).parts.find { it.group == "kyrie" } ?: return null
+        return catalog.kyriale.find { (it.key.startsWith("mass") || it.key == ChosenOrdinary.REQUIEM) && it.parts.first().chant == kyrie.chant }
     }
 
     /** The PNGs of one chant, with where line [index] starts and its length. */

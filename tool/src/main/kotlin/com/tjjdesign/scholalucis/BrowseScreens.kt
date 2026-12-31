@@ -42,8 +42,10 @@ import com.thelightphone.sdk.ui.lightClickable
 import java.time.LocalDate
 
 /** A list under a back arrow. */
-abstract class ListScreen(sealedActivity: SealedLightActivity, private val title: String) : SimpleLightScreen<Unit>(sealedActivity) {
-    private val scroll = LazyListState()
+abstract class ListScreen(sealedActivity: SealedLightActivity, start: Int = 0) : SimpleLightScreen<Unit>(sealedActivity) {
+    private val scroll = LazyListState(firstVisibleItemIndex = start)
+
+    protected abstract val title: String
 
     protected abstract fun LazyListScope.rows()
 
@@ -86,7 +88,8 @@ class MassListScreen(
     sealedActivity: SealedLightActivity,
     private val schola: Schola,
     private val today: LocalDate,
-) : ListScreen(sealedActivity, "Masses") {
+) : ListScreen(sealedActivity) {
+    override val title = "Masses"
     private val library = schola.library
     private val year = LiturgicalCalendar.from(today)
     private val next = year.asReversed().associateBy { it.key }     // so the first of each is the one kept
@@ -143,58 +146,58 @@ class MassListScreen(
     }
 }
 
-/** The Masses of the Kyriale and the Credos. A switch beside one puts it into every Mass; its name opens its chants. */
-class KyrialeListScreen(sealedActivity: SealedLightActivity, private val schola: Schola) : ListScreen(sealedActivity, "Kyriale") {
-    private val chosen = schola.chosen
+/** The Masses of the Kyriale, and the Credos if [mass] has one, with a mark by those it's sung with. Pressing one switches to it. */
+class KyrialeListScreen(
+    sealedActivity: SealedLightActivity,
+    private val schola: Schola,
+    private val mass: ChantSet,
+    private val chosen: ChosenOrdinary,
+) : ListScreen(sealedActivity, start = schola.options().indexOf(schola.library.kyrialeFor(mass, chosen)).coerceAtLeast(0)) {
+
+    override val title get() = schola.library.kyrialeFor(mass, chosen)?.kyrialeLabel ?: "Kyriale"
 
     override fun LazyListScope.rows() {
-        item {
-            LightText(
-                text = "Switch on a Mass or a Credo to sing it at every Mass. With none on, each day has its own.",
-                variant = LightTextVariant.Detail,
-                lighten = true,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+        items(schola.options(), key = { it.key }) { set ->
+            Option(set.title, set.use, set == schola.library.kyrialeFor(mass, chosen)) {
+                chosen.mass = set.key
+                schola.shown.show(ChosenOrdinary.OF_THE_MASS)
+            }
         }
-        for (set in schola.library.catalog.kyriale) when {
-            set.key.startsWith("mass") -> item(key = set.key) {
-                Choice(set.title, set.use, set, chosen.mass == set.key) {
-                    chosen.toggleMass(set.key)
-                    if (chosen.mass != null) schola.shown.show(ChosenOrdinary.OF_THE_MASS)
-                }
+        val own = mass.parts.find { it.group == "credo" } ?: return
+        items(schola.library.catalog.kyriale.first { it.key == "credo" }.parts, key = { it.name }) { credo ->
+            Option(credo.name, "", credo.name == (chosen.credo ?: own.name)) {
+                chosen.credo = credo.name
+                schola.shown.show(listOf("credo"))
             }
-
-            set.key == "credo" -> items(set.parts, key = { it.name }) { credo ->
-                Choice(credo.name, "", set.copy(title = credo.name, parts = listOf(credo)), chosen.credo == credo.name) {
-                    chosen.toggleCredo(credo.name)
-                    if (chosen.credo != null) schola.shown.show(listOf("credo"))
-                }
-            }
-
-            else -> item(key = set.key) { Entry(set.title, set.use, Modifier.fillMaxWidth().opens(set)) }
         }
     }
 
-    private fun Modifier.opens(set: ChantSet) = lightClickable { navigateTo({ KyrialeScreen(it, schola, set) }) }
-
     @Composable
-    private fun Choice(title: String, detail: String, set: ChantSet, on: Boolean, onToggle: () -> Unit) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Entry(title, detail, Modifier.weight(1f).opens(set))
-            Switch(
-                on, "Sing $title at every Mass: ${if (on) "on" else "off"}",
-                Modifier.lightClickable(role = Role.Switch, onClick = onToggle).padding(horizontal = 16.dp, vertical = 12.dp),
-            )
+    private fun Option(title: String, detail: String, current: Boolean, onClick: () -> Unit) {
+        Row(
+            modifier = Modifier.fillMaxWidth().lightClickable(role = Role.RadioButton, onClick = onClick).padding(end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Entry(title, detail, Modifier.weight(1f))
+            if (current) LightIcon(icon = LightIcons.SELECT_ON, contentDescription = "Current")
         }
+    }
+
+    private companion object {
+        fun Schola.options() = library.catalog.kyriale.filter { it.key.startsWith("mass") || it.key == ChosenOrdinary.REQUIEM }
     }
 }
 
-/** A page of chants under a back arrow. */
-abstract class ChantScreen(sealedActivity: SealedLightActivity, private val title: String) : SimpleLightScreen<Unit>(sealedActivity) {
-    protected val scroll = LazyListState()
-
-    @Composable
-    protected abstract fun Page(dark: Boolean)
+/** One Mass from the list, under a back arrow. */
+class MassScreen(
+    sealedActivity: SealedLightActivity,
+    private val schola: Schola,
+    private val mass: ChantSet,
+    private val title: String,
+    private val date: LocalDate?,
+) : SimpleLightScreen<Unit>(sealedActivity) {
+    private val scroll = LazyListState()
+    private val chosen = ChosenOrdinary()
 
     @Composable
     override fun Content() {
@@ -205,42 +208,27 @@ abstract class ChantScreen(sealedActivity: SealedLightActivity, private val titl
                     leftButton = LightBarButton.LightIcon(LightIcons.BACK, onClick = { goBack() }),
                     center = LightTopBarCenter.Text(title),
                 )
-                Page(themeColors == LightThemeColors.Dark)
+                MassPage(schola, mass, date, chosen, themeColors == LightThemeColors.Dark, scroll) {
+                    item { KyrialeLink(schola, mass, chosen) { navigateTo({ KyrialeListScreen(it, schola, mass, chosen) }) } }
+                }
             }
         }
     }
 }
 
-class MassScreen(
-    sealedActivity: SealedLightActivity,
-    private val schola: Schola,
-    private val mass: ChantSet,
-    title: String,
-    private val date: LocalDate?,
-) : ChantScreen(sealedActivity, title) {
-    @Composable
-    override fun Page(dark: Boolean) = MassPage(schola, mass, date, dark, scroll)
-}
-
-class KyrialeScreen(sealedActivity: SealedLightActivity, private val schola: Schola, set: ChantSet) : ChantScreen(sealedActivity, set.title) {
-    private val sections = set.sections()
-
-    @Composable
-    override fun Page(dark: Boolean) = ChantPage(schola.library, sections, schola.shown, dark, scroll)
-}
-
-/** [mass] with the ordinary chosen in the Kyriale, on [date] if it's known. */
+/** [mass] with the ordinary [chosen] in the Kyriale, on [date] if it's known. */
 @Composable
 fun MassPage(
     schola: Schola,
     mass: ChantSet,
     date: LocalDate?,
+    chosen: ChosenOrdinary,
     dark: Boolean,
     scroll: LazyListState,
     header: LazyListScope.() -> Unit = {},
 ) {
-    val sections = remember(mass, date, schola.chosen.mass, schola.chosen.credo) {
-        schola.library.asSung(mass, date, schola.chosen).sections()
+    val sections = remember(mass, date, chosen.mass, chosen.credo) {
+        schola.library.asSung(mass, date, chosen).sections()
     }
     ChantPage(schola.library, sections, schola.shown, dark, scroll, header = header)
 }

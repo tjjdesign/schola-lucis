@@ -31,11 +31,10 @@ const credo = key => (CREDO_SEASONS.test(key) && key !== 'Pent1w') || CREDO_FEAS
 // a procession follows, or it's already among the day's own chants
 const ite = key => !/^(Quad6[hs]|CorpusChristi|Nov2|defunctorum)$/.test(key);
 
-/** The ordinary's chants for a day by name. A fixed one stays whichever Mass of the Kyriale is chosen. */
+/** The ordinary's chants for a day by name. A fixed one stays whichever Mass of the Kyriale is picked. */
 module.exports = function ordinaryFor(key, kyriale) {
   const parts = kyriale.find(k => k.key === kyrialeFor(key)).parts;
-  const fixed = kyrialeFor(key) === 'requiem';   // the only one there is for the dead
-  const first = (re, group) => parts.filter(p => re.test(p.name)).slice(0, 1).map(p => ({ name: p.name.replace(/ \(in Miss\. def\.\)| \(within.*\)/, ''), incipit: '', chant: p.chant, group, ...(fixed ? { fixed } : {}) }));
+  const first = (re, group) => parts.filter(p => re.test(p.name)).slice(0, 1).map(p => ({ name: p.name.replace(/ \(in Miss\. def\.\)| \(within.*\)/, ''), incipit: '', chant: p.chant, group }));
   return {
     kyrie: first(/^Kyrie/, 'kyrie'),
     gloria: gloria(key) ? first(/^Gloria/, 'gloria') : [],

@@ -47,6 +47,7 @@ class HomeViewModel(val schola: Schola) : LightViewModel<Unit>() {
     class Page(val today: LocalDate, val day: MassDay, val mass: ChantSet) {
         /** Kept here so the page is where it was after visiting another screen. */
         val scroll = LazyListState()
+        val chosen = ChosenOrdinary()
     }
 
     private val _page = MutableStateFlow(pageFor(LocalDate.now()))
@@ -75,7 +76,6 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
         Schola(
             ChantLibrary(lightContext::readAsset),
             ShownSections(File(lightContext.filesDir, "sections.txt")),
-            ChosenOrdinary(File(lightContext.filesDir, "ordinary.txt")),
         )
     )
 
@@ -84,12 +84,11 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
         val themeColors by LightThemeController.colors.collectAsState()
         val page by viewModel.page.collectAsState()
         val schola = viewModel.schola
-        val number = remember(page, schola.chosen.mass) { schola.library.kyrialeNumber(page.mass, schola.chosen) }
         val dark = themeColors == LightThemeColors.Dark
 
         LightTheme(colors = themeColors) {
             key(page) {
-                MassPage(schola, page.mass, page.day.date, dark, page.scroll) {
+                MassPage(schola, page.mass, page.day.date, page.chosen, dark, page.scroll) {
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -97,7 +96,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             HeaderLink("Masses") { navigateTo({ MassListScreen(it, schola, page.today) }) }
-                            HeaderLink("Kyriale $number".trim()) { navigateTo({ KyrialeListScreen(it, schola) }) }
+                            KyrialeLink(schola, page.mass, page.chosen) { navigateTo({ KyrialeListScreen(it, schola, page.mass, page.chosen) }) }
                             // shows what it changes to
                             Icon(
                                 imageVector = if (dark) ThemeIcons.Sun else ThemeIcons.Moon,
@@ -120,13 +119,20 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
             }
         }
     }
+}
 
-    @Composable
-    private fun HeaderLink(text: String, onClick: () -> Unit) {
-        LightText(
-            text = text,
-            variant = LightTextVariant.Detail,
-            modifier = Modifier.lightClickable(onClick = onClick).padding(16.dp),
-        )
-    }
+@Composable
+fun HeaderLink(text: String, onClick: () -> Unit) {
+    LightText(
+        text = text,
+        variant = LightTextVariant.Detail,
+        modifier = Modifier.lightClickable(onClick = onClick).padding(16.dp),
+    )
+}
+
+/** Opens the Kyriale, and says which Mass of it is being sung. */
+@Composable
+fun KyrialeLink(schola: Schola, mass: ChantSet, chosen: ChosenOrdinary, onClick: () -> Unit) {
+    val sung = remember(mass, chosen.mass) { schola.library.kyrialeFor(mass, chosen) } ?: return
+    HeaderLink(sung.kyrialeLabel, onClick)
 }

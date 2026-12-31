@@ -13,7 +13,6 @@ class LiturgicalCalendarTest {
     private fun seasonal(date: String) = day(date).map { it.key + it.season }
     private val catalog by lazy { Catalog.parse(File("src/main/assets/chant/catalog.json").readBytes()) }
     private val library by lazy { ChantLibrary { File("src/main/assets/$it").readBytes() } }
-    private fun nothingChosen() = ChosenOrdinary(File.createTempFile("ordinary", ".txt").apply { deleteOnExit() })
 
     @Test fun easterDates() {
         mapOf(1962 to "1962-04-22", 2008 to "2008-03-23", 2024 to "2024-03-31", 2026 to "2026-04-05", 2027 to "2027-03-28", 2038 to "2038-04-25")
@@ -166,7 +165,7 @@ class LiturgicalCalendarTest {
     }
 
     @Test fun sprinklingOnSundays() {
-        fun first(key: String, date: String?) = library.asSung(library.mass(key), date?.let(LocalDate::parse), nothingChosen()).parts.first().name
+        fun first(key: String, date: String?) = library.asSung(library.mass(key), date?.let(LocalDate::parse), ChosenOrdinary()).parts.first().name
         assertEquals("Asperges me", first("Adv1", "2026-11-29"))
         assertEquals("Vidi aquam", first("Pasc0", "2027-03-28"))
         assertEquals("Vidi aquam", first("Pent0", "2027-05-16"))
@@ -178,24 +177,17 @@ class LiturgicalCalendarTest {
         assertTrue(first("Quad6", "2027-03-21") !in listOf("Asperges me", "Vidi aquam"))
     }
 
-    @Test fun theChosenOrdinaryReplacesTheDays() {
-        val file = File.createTempFile("ordinary", ".txt").apply { deleteOnExit() }
-        ChosenOrdinary(file).apply { toggleMass("massII"); toggleMass("massIV"); toggleCredo("Credo III") }
-        val chosen = ChosenOrdinary(file)      // as read back when the tool is opened again
-        fun ordinary(key: String) = library.asSung(library.mass(key), null, chosen).parts
-            .filter { it.group in ChosenOrdinary.OF_THE_MASS + "credo" }.map { it.name }
-        assertEquals(listOf("Kyrie IV", "Gloria IV", "Credo III", "Sanctus IV", "Agnus IV", "Ite IV"), ordinary("Pent5"))
-        assertEquals(listOf("Kyrie IV", "Credo III", "Sanctus IV", "Agnus IV", "Ite IV"), ordinary("Adv1"))       // still no Gloria
-        assertEquals("Ite I", ordinary("Pasc0m").last())                       // the Easter week dismissal stays
-        assertEquals(library.mass("Nov2").parts, library.asSung(library.mass("Nov2"), null, chosen).parts)
-        chosen.toggleMass("massXVII")
-        assertEquals(listOf("Kyrie XVII A", "Gloria XI", "Credo III", "Sanctus XVII", "Agnus XVII", "Ite XV"), ordinary("Pent5"))
-        chosen.toggleMass("massXVII"); chosen.toggleCredo("Credo III")
-        assertEquals(library.mass("Pent5").parts, library.asSung(library.mass("Pent5"), LocalDate.parse("2027-06-14"), chosen).parts)
-        for (set in catalog.kyriale.filter { it.key.startsWith("mass") }) {
-            val one = nothingChosen().apply { toggleMass(set.key) }
-            for (part in library.asSung(library.mass("Pent5"), null, one).parts) assertTrue(part.chant != null || part.reading != null)
-        }
+    @Test fun thePickedOrdinaryReplacesTheDays() {
+        fun ordinary(key: String, mass: String?, credo: String? = null) =
+            library.asSung(library.mass(key), null, ChosenOrdinary().also { it.mass = mass; it.credo = credo }).parts
+                .filter { it.group in ChosenOrdinary.OF_THE_MASS + "credo" }.map { it.name }
+        assertEquals(listOf("Kyrie IV", "Gloria IV", "Credo III", "Sanctus IV", "Agnus IV", "Ite IV"), ordinary("Pent5", "massIV", "Credo III"))
+        assertEquals(listOf("Kyrie IV", "Credo I", "Sanctus IV", "Agnus IV", "Ite IV"), ordinary("Adv1", "massIV"))       // still no Gloria
+        assertEquals("Ite I", ordinary("Pasc0m", "massIV").last())             // the Easter week dismissal stays
+        assertEquals(listOf("Kyrie XVII A", "Gloria XI", "Credo I", "Sanctus XVII", "Agnus XVII", "Ite XV"), ordinary("Pent5", "massXVII"))
+        assertEquals(listOf("Kyrie eleison", "Sanctus XVIII", "Agnus Dei", "Requiescant in pace"), ordinary("Pent1w", "requiem"))
+        assertEquals(listOf("Kyrie IV", "Sanctus IV", "Agnus IV"), ordinary("Nov2", "massIV"))
+        for (mass in catalog.masses) assertEquals(mass.parts, library.asSung(mass.copy(sunday = false), null, ChosenOrdinary()).parts)
     }
 
     @Test fun massesAreNamedByTheirIntroits() {
@@ -206,18 +198,16 @@ class LiturgicalCalendarTest {
         assertEquals(setOf("Quad6f", "Quad6s"), unnamed.toSet())
     }
 
-    @Test fun theKyrialeButtonsNumber() {
-        val chosen = nothingChosen()
-        fun number(key: String) = library.kyrialeNumber(library.mass(key), chosen)
-        val keys = listOf("NatOct", "Jul25", "Pent5", "Adv1", "Pasc2", "Quad1m", "Nov2", "Quad6f")
-        assertEquals(listOf("II", "IV", "XI", "XVII", "I", "XVIII", "", ""), keys.map(::number))
-        chosen.toggleMass("massXII")
-        assertEquals(listOf("XII", "XII", "XII", "XII", "XII", "XII", "", ""), keys.map(::number))
-        chosen.toggleMass("massXII")
-        assertEquals("IV", number("Jul25"))
-        for (set in catalog.kyriale.filter { it.key.startsWith("mass") }) {
-            chosen.toggleMass(set.key)
-            assertEquals(set.key, "mass" + number("Pent5"))
+    @Test fun theKyrialeShowsWhatIsSung() {
+        val chosen = ChosenOrdinary()
+        fun label(key: String) = library.kyrialeFor(library.mass(key), chosen)?.kyrialeLabel
+        val keys = listOf("NatOct", "Jul25", "Pent5", "Adv1", "Pasc2", "Quad1m")
+        assertEquals(listOf("II", "IV", "XI", "XVII", "I", "XVIII").map { "Kyriale $it" }, keys.map(::label))
+        assertEquals("Kyriale Requiem", label("Nov2"))
+        assertEquals(null, label("Quad6f"))
+        for (set in catalog.kyriale.filter { it.key.startsWith("mass") || it.key == "requiem" }) {
+            chosen.mass = set.key
+            for (key in keys + "Nov2") assertEquals(set.kyrialeLabel, label(key))
         }
     }
 }
