@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Builds everything Schola Lucis shows, for the 1962 Missal: the propers of Sundays and of 1st and
-// 2nd class feasts with their readings, and the Kyriale. Writes, under tool/src/main/assets/chant/:
+// Builds everything Schola Lucis shows, for the 1962 Missal: the propers of the time and of the
+// saints and the votive Masses, with their readings, and the Kyriale. Writes, under tool/src/main/assets/chant/:
 //   catalog.json   the Masses, the Kyriale, and each chant's staff lines as [bytes, pixel height]
 //   readings.json  the text of the readings
 //   <chant>.bin    a chant's staff lines, as PNGs one after another
 //
-//   node build-chants.js --jgabc ../../jgabc --exsurge ../../exsurge [--only Adv1,Mar19Quad]
+//   node build-chants.js --jgabc ../../jgabc --exsurge ../../exsurge [--only Adv1,Mar19Quad] [--keep 1]
+// --keep draws only the chants that aren't there already, for a change to the Masses alone
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -17,40 +18,31 @@ const R = require('./render-mass');
 const loadGloriaPatri = require('./gloria-patri');
 const loadReadings = require('./readings');
 const ordinaryFor = require('./ordinary');
+const { ADDED, SECTIONS, SUNDAY, seasonsOf } = require('./masses');
 
 const ZOOM = 2.77;          // about four staff lines a screen
 const SCREEN = { screenWidth: 1080, margin: 40 };
 const OUT = path.join(__dirname, '../tool/src/main/assets/chant');
 
-// ---------- what to include ----------
-const range = (p, a, b) => Array.from({ length: b - a + 1 }, (_, i) => p + (a + i));
-const TEMPORAL = [
-  ...range('Adv', 1, 4), 'Dec24', 'Dec25_1', 'Dec25_2', 'Dec25_3', 'Nat1', 'Jan1', 'Nat2', 'Epi',
-  ...range('Epi', 1, 6), '7a', '6a', '5a', '5aw', ...range('Quad', 1, 6), 'Quad6h', 'Quad6f', 'Quad6s',
-  'Pasc0', 'Pasc0m', 'Pasc0t', 'Pasc0w', 'Pasc0h', 'Pasc0f', 'Pasc0s', ...range('Pasc', 1, 5), 'Asc', 'Pasc6', 'Pasc6s',
-  'Pent0', 'Pent0m', 'Pent0t', 'Pent0w', 'Pent0h', 'Pent0f', 'Pent0s', 'Pent1', 'CorpusChristi', 'Pent2', 'SCJ',
-  ...range('Pent', 3, 23), 'PentEpi3', 'PentEpi4', 'PentEpi5', 'PentEpi6', 'Pent24', 'ChristusRex',
-];
-// fixed feasts of the 1st and 2nd class in the 1960 calendar; the seasons each can fall in, when its chants differ
-const SANCTORAL = {
-  Jan13: '', Feb2: ',Quad', Feb22: ',Quad', Feb24or25: ',Quad', Mar19: 'Quad,Pasch', Mar25: 'Quad,Pasch', Apr25: 'Pasch',
-  May1: 'Pasch', May11: 'Pasch', May31: ',Pasch', Jun24: '', Jun29: '', Jul1: '', Jul2: '', Jul25: '', Jul26: '',
-  Aug6: '', Aug10: '', Aug15: '', Aug16: '', Aug22: '', Aug24: '', Sep8: '', Sep14: '', Sep15: '', Sep21: '', Sep29: '',
-  Oct7: '', Oct11: '', Oct18: '', Oct28: '', Nov1: '', Nov2: '', Nov9: '', Nov30: '', Dec8: '', Dec21: '', Dec26: '', Dec27: '', Dec28: '',
-};
 const TITLES = {
-  Nat2: 'The Most Holy Name of Jesus', Epi: 'The Epiphany', Epi1: 'The Holy Family', Jan1: 'Octave of Christmas',
+  Nat2: 'The Most Holy Name of Jesus', Epi: 'The Epiphany', Epi1: 'The Holy Family', Jan1: 'Octave Day of Christmas',
   Dec24: 'Vigil of Christmas', Dec25_1: 'Christmas: Midnight Mass', Dec25_2: 'Christmas: Mass at Dawn', Dec25_3: 'Christmas: Mass of the Day',
-  Pasc1: 'Low Sunday', Pasc6: 'Sunday after the Ascension', Pasc6s: 'Vigil of Pentecost', Asc: 'The Ascension', Pent0: 'Pentecost',
+  Pasc1: 'Low Sunday', Pasc6: 'Sunday after the Ascension', Pasc6s: 'Vigil of Pentecost', Asc: 'The Ascension', Pasc5w: 'Vigil of the Ascension', Pent0: 'Pentecost',
   Pent2: '2nd Sunday after Pentecost', Pent3: '3rd Sunday after Pentecost', SCJ: 'The Sacred Heart of Jesus', ChristusRex: 'Christ the King',
   PentEpi3: '3rd Sunday left over after Epiphany', PentEpi4: '4th Sunday left over after Epiphany',
   PentEpi5: '5th Sunday left over after Epiphany', PentEpi6: '6th Sunday left over after Epiphany',
   Aug22: 'The Immaculate Heart of Our Lady', Nov1: 'All Saints', Nov2: 'All Souls', Quad6h: 'Holy Thursday',
+  NatOct: 'Within the Octave of Christmas', Epi1s: 'Weekdays after the Holy Family', Pent1w: 'Weekdays after Trinity Sunday',
+  Quad5f_sd: 'Our Lady of Sorrows', litaniis: 'Rogation Days', Apr30: 'St Catherine of Siena', Aug2: 'St Alphonsus Mary de Liguori',
+  Feb11: 'Our Lady of Lourdes', Jun17: 'St Gregory Barbarigo', Jul24c: 'St Christina', Sep16: 'Ss Cornelius and Cyprian',
+  Jun2: 'Ss Marcellinus, Peter, and Erasmus', Jun15: 'Ss Vitus, Modestus, and Crescentia', May3: 'The Finding of the Holy Cross', Dec18: 'The Expectation of Our Lady',
+  ...Object.fromEntries(['SMadvent', 'SMchristmas', 'SMlent', 'SMeaster', 'SMpentecost'].map(k => [k, 'Our Lady on Saturday'])),
+  nuptialis: 'Wedding Mass', defunctorum: 'Mass for the Dead', dedicatio: 'Dedication of a Church',
   Feb22: 'Chair of St Peter', May1: 'St Joseph the Worker', Nov9: 'Dedication of the Archbasilica of Our Saviour',
 };
 const PART_NAMES = {
   introitus: 'Introit', graduale: 'Gradual', alleluia: 'Alleluia', tractus: 'Tract', sequentia: 'Sequence',
-  offertorium: 'Offertory', communio: 'Communion',
+  offertorium: 'Offertory', communio: 'Communion', hymnus: 'Hymn',
 };
 const SLOTS = [['in', 'Introit'], ['gr', 'Gradual'], ['al', 'Alleluia'], ['tr', 'Tract'], ['seq', 'Sequence'], ['of', 'Offertory'], ['co', 'Communion']];
 const FULL_SLOT = { in: 'introitus', gr: 'graduale', al: 'alleluia', tr: 'tractus', seq: 'sequentia', of: 'offertorium', co: 'communio' };
@@ -69,9 +61,18 @@ const clone = o => Object.assign({}, o);
 
 // ---------- which chants a Mass has, following updateDay() in jgabc's propers.js ----------
 function resolve(proprium, key, season) {
-  const own = proprium[key] || {};
+  const own = proprium[key] || {}, seasonal = proprium[key + season];
   const ref = own.ref || key;
-  let sel = proprium[key + season] || proprium[ref + season];
+  // A day with chants of its own on top of a common's keeps them; jgabc's page drops them for the common's
+  const hasChants = o => Object.keys(o).some(k => /ID$/.test(k));
+  if (season && seasonal && hasChants(seasonal)) {
+    // what comes between the readings is the season's own
+    const common = clone(proprium[seasonal.ref] || {});
+    for (const k of ['alID', 'trID', 'seqID']) delete common[k];
+    return Object.assign(common, seasonal);
+  }
+  if (!season && own.ref && hasChants(own)) return Object.assign({}, proprium[own.ref], own);
+  let sel = seasonal ? proprium[seasonal.ref] : proprium[ref + season];
   if (!sel && proprium[ref]) {
     sel = proprium[ref];
     if (season && key !== ref) {
@@ -104,8 +105,17 @@ function plan(jgabc, exsurge) {
   vm.runInContext(fs.readFileSync(path.join(jgabc, 'ordinarydata.js'), 'utf8'), ctx);
   const get = n => vm.runInContext(n, ctx);
   const [proprium, extraChants] = [get('proprium'), get('extraChants')];
+  for (const [key, a] of Object.entries(ADDED)) proprium[key] = { ref: a.ref };
+  // jgabc has these without their Alleluias for Eastertide
+  proprium.Jun4Pasch = Object.assign({}, proprium.Jun4, { grID: 1170, alID: 569 });
+  proprium.Jun5Pasch = Object.assign({}, proprium.Jun5, { grID: 528, alID: 314 });
+  proprium.May18Pasch = { ref: 'mass_one_martyr' };
+  // St Barnabas falls before Pentecost once a century or so. The Gradual isn't sung then; its first Alleluia isn't known here
+  proprium.Jun11Pasch = Object.assign({}, proprium.Jun11, { grID: '' });
+  proprium.NatOct = proprium.Dec25_3;     // the days in the octave repeat the Mass of the Day
+  proprium.Pasc5w = proprium.Pasc5;       // the vigil repeats Sunday's chants
   const english = {};
-  for (const k of [...get('sundayKeys'), ...get('saintKeys'), ...get('ultimaeDominicaePostPentecosten')]) if (k.key) english[k.key] = k.en.trim();
+  for (const k of [...get('sundayKeys'), ...get('saintKeys'), ...get('ultimaeDominicaePostPentecosten'), ...get('otherKeys')]) if (k.key) english[k.key] = k.en.trim();
 
   const readings = loadReadings(jgabc);
 
@@ -154,7 +164,7 @@ function plan(jgabc, exsurge) {
 
   function mass(key, season) {
     const sel = resolve(proprium, key, season);
-    const paschal = season === 'Pasch' || /^(Pasc|Asc|Pent0)/.test(key);
+    const paschal = season === 'Pasch' || /^(Pasc|Asc|Pent0|SMeaster)/.test(key);
     const parts = [];
     const ex = extraChants[EXTRAS_FROM[key] || key];
     const groups = ex && isArray(ex) ? { before: [...ex] } : ex || {};
@@ -171,7 +181,7 @@ function plan(jgabc, exsurge) {
         if (!k) continue;
         const h = header(id);
         // a feast in Paschaltide has an Alleluia where the Gradual would be, so the chant's own kind names it
-        parts.push({ name: (slot === 'gr' && PART_NAMES[partOf(h)]) || name, incipit: h.name || '', chant: k });
+        parts.push({ name: (slot === 'gr' && PART_NAMES[partOf(h)]) || name, incipit: h.name || '', chant: k, slot });
       }
       if (slot === 'gr') add('graduale');
       if (slot === 'al') add('alleluia');
@@ -224,8 +234,9 @@ function plan(jgabc, exsurge) {
     }
     if (key === 'Quad6') before(called('The Procession with Blessed Palms'), [readings.palms()]);
     // each lesson has its own Gradual, Alleluia or Tract after it
-    const between = p => /^(Gradual|Alleluia|Tract)$/.test(p.name);
+    const between = p => /^(gr|al|tr)$/.test(p.slot);
     const responses = parts.filter(between);
+    if (responses.length < lessons.length) throw new Error(`${key}: ${lessons.length} lessons but ${responses.length} chants between`);
     lessons.forEach((l, i) => before(p => p === responses[i], l));
     after(p => between(p) || p.name === 'Sequence', [...gospel, ...ord.credo]);
     after(called('Introit'), [...ord.kyrie, ...ord.gloria]);
@@ -234,12 +245,29 @@ function plan(jgabc, exsurge) {
     return parts;
   }
 
-  const title = key => (TITLES[key] || (english[key] || key).replace(/^[A-Z][a-z]{2} \d+(?: or \d+)?: /, '')).replace(/\bBVM\b/, 'Our Lady');
+  const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const title = key => (TITLES[key] || (ADDED[key] || {}).title || capital((english[key] || key).trim().replace(/^(Votive )?Mass (of|for) (the )?/, '')).replace(/^[A-Z][a-z]{2} \d+(?: or \d+)?: /, '')).replace(/(the Blessed Virgin Mary|\bBVM\b)/, 'Our Lady').replace(/^Sts\b/, 'Ss');
   // "Rorate... Ps. Caeli enarrant" and "Justus ut palma (Off.)" are GregoBase's own notes to itself
-  const incipit = s => s.replace(/\.*\s*Ps\..*$/, '').replace(/\s*\([^)]*\)?\s*$/, '').replace(/\s+cum All?eluia.*$/, '').replace(/\s*\.\.\.\s*$/, '').trim();
+  const incipit = s => s.replace(/\.*\s*Ps\..*$/, '').replace(/\s*\([^)]*\)?\s*$/, '').replace(/\s+(cum|sine) All?eluia.*$/, '').replace(/ +:/, ':').replace('Ego autem in', 'Ego autem in Domino').replace('nes Cordis', 'nes cordis').replace(/\s*\.\.\.\s*$/, '').trim();
   const masses = [];
-  for (const key of TEMPORAL) masses.push({ key, title: title(key), parts: mass(key, '') });
-  for (const [key, seasons] of Object.entries(SANCTORAL)) for (const s of seasons.split(',')) masses.push({ key: key + s, title: title(key), parts: mass(key, s) });
+  const done = new Set();
+  SECTIONS.forEach((section, i) => section.groups.forEach(g => g.entries.forEach(({ key }) => {
+    if (done.has(key)) return;
+    done.add(key);
+    const seasons = key === 'Aug22' || i === 2 && !/^SM/.test(key) ? ['', 'Quad', 'Pasch'] : i === 1 ? seasonsOf(key) : key === 'litaniis' ? ['Pasch'] : /^SM(christmas|lent)$/.test(key) ? ['', 'Quad'] : [''];
+    let plain = null;
+    for (const season of seasons) {
+      const parts = mass(key, season), as = JSON.stringify(parts);
+      if (key === 'Quad5f_sd') parts.splice(parts.findIndex(p => p.slot === 'al'), 1);
+      for (const n of ['in', 'of', 'co']) if (!/^Quad6[fs]$/.test(key) && !parts.some(p => p.slot === n)) warnings.push(`${key}${season}: no ${n}`);
+      const has = n => parts.some(p => p.name === n);
+      if (season === 'Quad' && has('Alleluia')) warnings.push(`${key} in Lent has an Alleluia`);
+      if (season === 'Pasch' && has('Gradual') && key !== 'defunctorum') warnings.push(`${key} at Easter has a Gradual`);
+      if (season && as === plain) continue;     // the app falls back on the plain one
+      if (!season) plain = as;
+      masses.push({ key: key + season, base: key, season, title: title(key), parts, ...(SUNDAY.test(key) ? { sunday: true } : {}) });
+    }
+  })));
 
   // ---------- the Kyriale: Masses I to XVIII, the Requiem, and the other chants ----------
   const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII'];
@@ -264,10 +292,17 @@ function plan(jgabc, exsurge) {
   kyriale.push({ key: 'adlib', title: 'Ad Libitum', use: 'Other chants, for any day', parts: ordinaryParts([].concat(...['kyrie', 'gloria', 'sanctus', 'agnus', 'benedicamus'].map(p => take(adLib[p], /ad lib/)))) });
   for (const m of masses) {
     for (const p of m.parts) p.incipit = incipit(p.incipit).replace(/\.\.\..*$/, '');
-    const key = m.key.replace(/(Quad|Pasch)$/, '');
-    m.parts = complete(key, m.parts, readings.forMass(key, (proprium[key] || {}).ref), ordinaryFor(m.key, kyriale));
+    const own = proprium[m.key] || {}, plain = proprium[m.base] || {};
+    const common = m.season === 'Pasch' ? own.ref || plain.ref : null;
+    let read = null;
+    try { read = readings.forMass(m.base, plain.ref, common); } catch (e) { warnings.push(`${m.key}: ${e.message}`); }
+    if (!read) warnings.push(`${m.key}: no readings`);
+    m.parts = complete(m.base, m.parts, read || { lessons: [], gospel: [] }, ordinaryFor(m.key, kyriale));
+    for (const p of m.parts) delete p.slot;
+    delete m.base; delete m.season;
   }
-  return { readings: readings.texts, jobs, masses, kyriale, warnings };
+  const index = SECTIONS.map(s => ({ title: s.title, groups: s.groups.map(g => ({ title: g.title, entries: g.entries.map(e => ({ ...e, title: title(e.key) })) })) }));
+  return { index, readings: readings.texts, jobs, masses, kyriale, warnings };
 }
 
 // ---------- images ----------
@@ -315,17 +350,22 @@ async function main() {
   const o = {};
   for (let i = 2; i < process.argv.length; i += 2) o[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
   if (!o.jgabc || !o.exsurge) throw new Error('Give --jgabc and --exsurge, the paths to their checkouts');
-  const { jobs, masses, kyriale, readings, warnings } = plan(o.jgabc, o.exsurge);
-  if (o.plan) { console.log(JSON.stringify({ masses, kyriale, warnings, jobs: jobs.size }, null, 1)); return; }
+  const { jobs, index, masses, kyriale, readings, warnings } = plan(o.jgabc, o.exsurge);
+  if (o.plan) { console.log(JSON.stringify({ index, masses, kyriale, warnings, jobs: jobs.size }, null, 1)); return; }
   let todo = [...jobs.values()];
+  const chants = {};
   if (o.only) {
     const keys = new Set(o.only.split(','));
     const wanted = new Set([].concat(...[...masses, ...kyriale].filter(m => keys.has(m.key)).map(m => m.parts.map(p => p.chant))));
     todo = todo.filter(j => wanted.has(j.key));
+  } else if (o.keep) {
+    const drawn = JSON.parse(fs.readFileSync(path.join(OUT, 'catalog.json'), 'utf8')).chants;
+    for (const j of todo) if (drawn[j.key]) chants[j.key] = drawn[j.key];
+    todo = todo.filter(j => !chants[j.key]);
   } else fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
-  const n = Math.max(1, Math.min(todo.length, Math.floor(os.cpus().length * 0.7)));
-  const chants = {}, errors = [];
+  const n = Math.min(todo.length, Math.max(1, Math.floor(os.cpus().length * 0.7)));
+  const errors = [];
   await Promise.all(Array.from({ length: n }, (_, w) => new Promise((done, fail) => {
     const p = fork(__filename, [], { env: Object.assign({}, process.env, { CHANT_WORKER: '1' }) });
     p.send({ jobs: todo.filter((_, i) => i % n === w), jgabc: o.jgabc, exsurge: o.exsurge });
@@ -334,7 +374,7 @@ async function main() {
   })));
   const has = m => Object.assign({}, m, { parts: m.parts.filter(p => p.reading || chants[p.chant]) });
   const sorted = Object.fromEntries(Object.keys(chants).sort().map(k => [k, chants[k]]));
-  fs.writeFileSync(path.join(OUT, 'catalog.json'), JSON.stringify({ masses: masses.map(has).filter(m => m.parts.length), kyriale: kyriale.map(has).filter(m => m.parts.length), chants: sorted }));
+  fs.writeFileSync(path.join(OUT, 'catalog.json'), JSON.stringify({ index, masses: masses.map(has).filter(m => m.parts.length), kyriale: kyriale.map(has).filter(m => m.parts.length), chants: sorted }));
   fs.writeFileSync(path.join(OUT, 'readings.json'), JSON.stringify(readings));
   const bytes = Object.values(chants).flat().reduce((a, l) => a + l[0], 0);
   console.log(`${masses.length} Masses, ${kyriale.length} Kyriale entries, ${Object.keys(chants).length} chants, ${Object.values(chants).flat().length} lines, ${(bytes / 1e6).toFixed(1)} MB`);

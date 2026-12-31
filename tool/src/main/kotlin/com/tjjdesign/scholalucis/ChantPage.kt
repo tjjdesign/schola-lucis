@@ -100,12 +100,17 @@ private fun SectionTitle(section: Section, open: Boolean, onToggle: () -> Unit) 
             lighten = !open,
             modifier = Modifier.weight(1f).padding(end = 16.dp),
         )
-        LightIcon(
-            icon = if (open) LightIcons.TOGGLE_STATE_ON else LightIcons.TOGGLE_STATE_OFF,
-            contentDescription = if (open) "shown" else "hidden",
-        )
+        Switch(open, if (open) "shown" else "hidden")
     }
 }
+
+/** Light's own switch. */
+@Composable
+fun Switch(on: Boolean, description: String, modifier: Modifier = Modifier) = LightIcon(
+    icon = if (on) LightIcons.TOGGLE_STATE_ON else LightIcons.TOGGLE_STATE_OFF,
+    contentDescription = description,
+    modifier = modifier,
+)
 
 @Composable
 private fun ChantRowView(library: ChantLibrary, row: ChantRow, dark: Boolean) {

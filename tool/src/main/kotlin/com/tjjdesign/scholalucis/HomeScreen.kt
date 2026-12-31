@@ -41,12 +41,11 @@ private val DAY = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)
 /** "Today" for the day itself, and otherwise its date. */
 fun dayLabel(date: LocalDate, today: LocalDate): String = if (date == today) "Today" else DAY.format(date)
 
-class HomeViewModel(val library: ChantLibrary, val shown: ShownSections) : LightViewModel<Unit>() {
+class HomeViewModel(val schola: Schola) : LightViewModel<Unit>() {
 
     class Page(val today: LocalDate, val day: MassDay, val mass: ChantSet) {
         /** Kept here so the page is where it was after visiting another screen. */
         val scroll = LazyListState()
-        val sections = mass.sections()
     }
 
     private val _page = MutableStateFlow(pageFor(LocalDate.now()))
@@ -54,7 +53,7 @@ class HomeViewModel(val library: ChantLibrary, val shown: ShownSections) : Light
 
     private fun pageFor(today: LocalDate): Page {
         val day = LiturgicalCalendar.current(today)
-        return Page(today, day, library.mass(day.key))
+        return Page(today, day, schola.library.mass(day.key, day.season))
     }
 
     /** Moves on to the new day's Mass when the tool is opened again on a later day. */
@@ -72,29 +71,31 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
         get() = HomeViewModel::class.java
 
     override fun createViewModel() = HomeViewModel(
-        ChantLibrary(lightContext::readAsset),
-        ShownSections(File(lightContext.filesDir, "sections.txt")),
+        Schola(
+            ChantLibrary(lightContext::readAsset),
+            ShownSections(File(lightContext.filesDir, "sections.txt")),
+            ChosenOrdinary(File(lightContext.filesDir, "ordinary.txt")),
+        )
     )
 
     @Composable
     override fun Content() {
         val themeColors by LightThemeController.colors.collectAsState()
         val page by viewModel.page.collectAsState()
-        val library = viewModel.library
-        val shown = viewModel.shown
+        val schola = viewModel.schola
         val dark = themeColors == LightThemeColors.Dark
 
         LightTheme(colors = themeColors) {
             key(page) {
-                ChantPage(library, page.sections, shown, dark, page.scroll) {
+                MassPage(schola, page.mass, page.day.date, dark, page.scroll) {
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            HeaderLink("Masses") { navigateTo({ MassListScreen(it, library, shown, page.today) }) }
-                            HeaderLink("Kyriale") { navigateTo({ KyrialeListScreen(it, library, shown) }) }
+                            HeaderLink("Masses") { navigateTo({ MassListScreen(it, schola, page.today) }) }
+                            HeaderLink("Kyriale") { navigateTo({ KyrialeListScreen(it, schola) }) }
                             // shows what it changes to
                             Icon(
                                 imageVector = if (dark) ThemeIcons.Sun else ThemeIcons.Moon,

@@ -14,8 +14,12 @@ class ShownSections(private val file: File) {
 
     operator fun get(section: Section): Boolean = chosen[section.key] ?: section.shownAtFirst
 
-    fun toggle(section: Section) {
-        chosen[section.key] = !get(section)
+    fun toggle(section: Section) = set(listOf(section.key), !get(section))
+
+    fun show(keys: List<String>) = set(keys, true)
+
+    private fun set(keys: List<String>, on: Boolean) {
+        for (key in keys) chosen[key] = on
         file.writeText(chosen.entries.joinToString("\n") { (key, on) -> (if (on) "+" else "-") + key })
     }
 }
