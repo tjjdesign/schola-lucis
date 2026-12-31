@@ -5,12 +5,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.LightScreen
@@ -22,6 +26,8 @@ import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightTheme
 import com.thelightphone.sdk.ui.LightThemeColors
 import com.thelightphone.sdk.ui.LightThemeController
+import com.thelightphone.sdk.ui.LightThemeTokens
+import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 import java.io.File
 import java.time.LocalDate
@@ -85,10 +91,20 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             HeaderLink("Masses") { navigateTo({ MassListScreen(it, library, shown, page.today) }) }
                             HeaderLink("Kyriale") { navigateTo({ KyrialeListScreen(it, library, shown) }) }
-                            HeaderLink(if (dark) "Light" else "Dark") { LightThemeController.toggle() }
+                            // shows what it changes to
+                            Icon(
+                                imageVector = if (dark) ThemeIcons.Sun else ThemeIcons.Moon,
+                                contentDescription = if (dark) "Light theme" else "Dark theme",
+                                tint = LightThemeTokens.colors.content,
+                                modifier = Modifier
+                                    .lightClickable(role = Role.Button) { LightThemeController.toggle() }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    .size(2f.gridUnitsAsDp()),
+                            )
                         }
                     }
                     item {
