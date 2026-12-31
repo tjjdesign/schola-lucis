@@ -1,8 +1,9 @@
 package com.thelightphone.sample
 
-import android.util.Log
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,56 +13,74 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewModelScope
 import com.thelightphone.sdk.InitialScreen
-import com.thelightphone.sdk.LightFileShare
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.SealedLightActivity
-import com.thelightphone.sdk.SimpleLightScreen
-import com.thelightphone.sdk.callRemoteServiceMethod
-import com.thelightphone.sdk.ui.LightIcon
-import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightTheme
+import com.thelightphone.sdk.ui.LightThemeColors
 import com.thelightphone.sdk.ui.LightThemeController
 import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.lightClickable
-import com.thelightphone.sdk.shared.LightServiceMethod
-import com.thelightphone.sdk.shared.error
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
+
+// The propers of the 1st Sunday of Advent, drawn at about four staff lines a screen.
+// The Mass is a folder of one image per staff line, plus an index.txt listing them in order.
+
+private const val MASS = "adv1"
+
+private val PART_NAMES = mapOf(
+    "in" to "Introit",
+    "gr" to "Gradual",
+    "al" to "Alleluia",
+    "of" to "Offertory",
+    "co" to "Communion",
+)
+
+/** One row of the page: a part's title, or one staff line. */
+sealed interface ChantRow {
+    val part: String
+
+    data class Title(override val part: String) : ChantRow
+    data class Staff(override val part: String, val asset: String) : ChantRow
+}
 
 class HomeScreenViewModel(
-    private val fileShare: LightFileShare
+    private val readAsset: (String) -> ByteArray,
 ) : LightViewModel<Unit>() {
 
-    val ringtones = MutableStateFlow<List<String>>(emptyList())
-    val status = MutableStateFlow<String?>(null)
+    val rows: List<ChantRow> =
+        readAsset("$MASS/index.txt").decodeToString().lines()
+            .filter { it.isNotBlank() }
+            // File names are <order>-<part>-<line>.png
+            .groupBy { it.split("-")[1] }
+            .flatMap { (part, files) ->
+                listOf(ChantRow.Title(part)) + files.map { ChantRow.Staff(part, "$MASS/$it") }
+            }
 
-    override fun onScreenShow(screen: SimpleLightScreen<Unit>) {
-        super.onScreenShow(screen)
-        ringtones.value = fileShare.list("ringtones").map { it.name }
-    }
-
-    fun selectRingtone(filename: String) {
-        val uri = fileShare.getUri("ringtones/$filename").toString()
-        viewModelScope.launch {
-            status.value = "Setting ringtone..."
-            val result = callRemoteServiceMethod(
-                LightServiceMethod.SetRingtone,
-                LightServiceMethod.SetRingtone.Request(type = 1, uri = uri)
-            )
-            status.value = result.error?.let {
-                Log.e("HomeScreen", "Unable to set ringtone, error code: ${it.code}")
-                "Unable to set ringtone!"
-            } ?: "Ringtone set: $filename"
-        }
-    }
+    fun image(asset: String): ByteArray = readAsset(asset)
 }
+
+/** Turns the black-on-white images into white-on-black for the dark theme. */
+private val INVERT = ColorFilter.colorMatrix(
+    ColorMatrix(
+        floatArrayOf(
+            -1f, 0f, 0f, 0f, 255f,
+            0f, -1f, 0f, 0f, 255f,
+            0f, 0f, -1f, 0f, 255f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+    )
+)
 
 @InitialScreen
 class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeScreenViewModel>(sealedActivity) {
@@ -69,71 +88,61 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeSc
     override val viewModelClass: Class<HomeScreenViewModel>
         get() = HomeScreenViewModel::class.java
 
-    override fun createViewModel(): HomeScreenViewModel {
-        return HomeScreenViewModel(lightContext.fileShare)
-    }
+    override fun createViewModel() = HomeScreenViewModel(lightContext::readAsset)
 
     @Composable
     override fun Content() {
-        val ringtones by viewModel.ringtones.collectAsState()
-        val status by viewModel.status.collectAsState()
         val themeColors by LightThemeController.colors.collectAsState()
+        val dark = themeColors == LightThemeColors.Dark
 
         LightTheme(colors = themeColors) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(LightThemeTokens.colors.background)
-                    .padding(32.dp)
             ) {
-                LightText(
-                    text = "Ringtones",
-                    variant = LightTextVariant.Heading,
-                    modifier = Modifier.padding(bottom = 16.dp),
-                )
-
-                Row(modifier = Modifier.padding(bottom = 24.dp)) {
-                    LightIcon(
-                        icon = LightIcons.SETTINGS,
-                        modifier = Modifier
-                            .padding(end = 16.dp)
-                            .lightClickable { LightThemeController.toggle() },
-                    )
-                    LightIcon(icon = LightIcons.CALL, modifier = Modifier.padding(end = 16.dp))
-                    LightIcon(icon = LightIcons.SEARCH, modifier = Modifier.padding(end = 16.dp))
-                    LightIcon(icon = LightIcons.TOGGLE_STATE_ON)
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LightText(text = "Advent I", variant = LightTextVariant.Copy)
+                        LightText(
+                            text = if (dark) "Light" else "Dark",
+                            variant = LightTextVariant.Detail,
+                            modifier = Modifier.lightClickable { LightThemeController.toggle() },
+                        )
+                    }
                 }
+                items(viewModel.rows) { row ->
+                    when (row) {
+                        is ChantRow.Title -> LightText(
+                            text = PART_NAMES[row.part] ?: row.part,
+                            variant = LightTextVariant.Detail,
+                            lighten = true,
+                            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+                        )
 
-                status?.let {
-                    LightText(
-                        text = it,
-                        variant = LightTextVariant.Detail,
-                        lighten = true,
-                        modifier = Modifier.padding(bottom = 16.dp),
-                    )
-                }
-
-                if (ringtones.isEmpty()) {
-                    LightText(
-                        text = "No ringtones found.",
-                        variant = LightTextVariant.Copy,
-                        lighten = true,
-                    )
-                } else {
-                    LazyColumn {
-                        items(ringtones) { filename ->
-                            LightText(
-                                text = filename,
-                                variant = LightTextVariant.Copy,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .lightClickable { viewModel.selectRingtone(filename) }
-                                    .padding(vertical = 12.dp),
-                            )
-                        }
+                        is ChantRow.Staff -> StaffLine(row.asset, dark)
                     }
                 }
             }
         }
+    }
+
+    @Composable
+    private fun StaffLine(asset: String, dark: Boolean) {
+        val bitmap = remember(asset) {
+            val bytes = viewModel.image(asset)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
+        }
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            contentScale = ContentScale.FillWidth,
+            colorFilter = if (dark) INVERT else null,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
