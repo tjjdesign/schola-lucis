@@ -19,7 +19,7 @@ data class Catalog(
     }
 }
 
-/** The proper of the time, of the saints, or the votive Masses, in groups by season or month. */
+/** The Proper of the Time, of the Saints, or the Votive Masses, in groups by season or month. */
 @Serializable
 data class IndexSection(val title: String, val groups: List<IndexGroup>)
 

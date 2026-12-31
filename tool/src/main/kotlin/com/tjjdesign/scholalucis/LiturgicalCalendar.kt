@@ -32,7 +32,7 @@ object LiturgicalCalendar {
         SecondClassSunday,
         SecondClassFeast,
 
-        /** Ember days, vigils, and the days in the octave of Christmas. */
+        /** Ember days, vigils, and the days in the Octave of Christmas. */
         SecondClassDay,
         LentenWeekday,
 

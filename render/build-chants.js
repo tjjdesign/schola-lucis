@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Builds everything Schola Lucis shows, for the 1962 Missal: the propers of the time and of the
-// saints and the votive Masses, with their readings, and the Kyriale. Writes, under tool/src/main/assets/chant/:
+// Builds everything Schola Lucis shows, for the 1962 Missal: the Propers of the Time and of the
+// Saints and the Votive Masses, with their readings, and the Kyriale. Writes, under tool/src/main/assets/chant/:
 //   catalog.json   the Masses, the Kyriale, and each chant's staff lines as [bytes, pixel height]
 //   readings.json  the text of the readings
 //   <chant>.bin    a chant's staff lines, as WebP images one after another
@@ -25,6 +25,7 @@ const SCREEN = { screenWidth: 1080, margin: 40 };
 const OUT = path.join(__dirname, '../tool/src/main/assets/chant');
 
 const TITLES = {
+  Nat1: 'Sunday within the Octave of Christmas', votiveESP: 'For electing a Pope',
   Nat2: 'The Most Holy Name of Jesus', Epi: 'The Epiphany', Epi1: 'The Holy Family', Jan1: 'Octave Day of Christmas',
   Dec24: 'Vigil of Christmas', Dec25_1: 'Christmas: Midnight Mass', Dec25_2: 'Christmas: Mass at Dawn', Dec25_3: 'Christmas: Mass of the Day',
   Pasc1: 'Low Sunday', Pasc6: 'Sunday after the Ascension', Pasc6s: 'Vigil of Pentecost', Asc: 'The Ascension', Pasc5w: 'Vigil of the Ascension', Pent0: 'Pentecost',

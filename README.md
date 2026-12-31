@@ -12,7 +12,7 @@ Open it and you have today's Mass from the 1962 Roman Missal: the chants in squa
 
 ## What's in it
 
-- **The propers** of every Mass in the 1962 Missal: of the time, of the saints, and the votive Masses
+- **The propers** of every Mass in the 1962 Missal: of the Time, of the Saints, and the Votive Masses
 - **The Kyriale**: Masses I to XVIII, the Requiem, and Credos I to VI
 - **The readings**, in Latin and English
 - **What belongs to particular days**: sequences, the Asperges and Vidi aquam, and the chants of Holy Week and Corpus Christi

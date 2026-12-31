@@ -11,7 +11,7 @@ const DOCTOR = ['2 Ad Timotheum 4: 1-8', 'Matthæus 5: 13-19'], POPE = ['1 Petri
 const BISHOP = ['Ecclesiasticus 44: 16-27; 45: 3-20', 'Matthæus 25: 14-23'], VIRGIN = ['2 Ad Corinthios 10: 17-18; 11: 1-2', 'Matthæus 25: 1-13'];
 const VIRGIN_MARTYR = ['Ecclesiasticus 51: 13-17', 'Matthæus 13: 44-52'];
 const CORRECTED = {
-  Quad6: ['Matthæus 26: 36-75; 27: 1-60'],            // after the epistle, below
+  Quad6: ['Matthæus 26: 36-75; 27: 1-60'],            // after the Epistle, below
   Pasc5w: ['Ad Ephesios 4: 7-13', 'Joannes 17: 1-11'],
   SCJ: ['Ad Ephesios 3: 8-12, 14-19', 'Joannes 19: 31-37'],
   Quad6f: ['Osee 6: 1-6', 'Exodus 12: 1-11', 'Joannes 18: 1-40; 19: 1-42'],
@@ -40,7 +40,7 @@ const CORRECTED = {
   Nov29: ['2 Ad Timotheum 2: 8-10; 3: 10-12', 'Matthæus 10: 26-32'],
   Dec10: POPE,
 };
-// a martyr's Mass from the common in Eastertide has its own readings, but for those proper to the saint
+// a martyr's Mass from the common in Eastertide has its own readings, but for those proper to the Saint
 const PASCHAL = {
   mass_one_martyr: ['Sapientia 5: 1-5', 'Joannes 15: 1-7'],
   mass_two_or_more_martyr: ['1 Petri 1: 3-7', 'Joannes 15: 5-11'],
